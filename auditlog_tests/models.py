@@ -330,6 +330,21 @@ class AutoManyRelatedModel(models.Model):
     related = models.ManyToManyField(SimpleModel)
 
 
+class Product(models.Model):
+    label = models.ForeignKey(SimpleModel, on_delete=models.CASCADE)
+    tags = models.ManyToManyField(SimpleModel, related_name="products")
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return self.label.text
+
+
+class Catalogue(models.Model):
+    products = models.ManyToManyField(Product)
+
+
 auditlog.register(AltPrimaryKeyModel)
 auditlog.register(UUIDPrimaryKeyModel)
 auditlog.register(ProxyModel)

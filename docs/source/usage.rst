@@ -130,6 +130,29 @@ Changes to many-to-many fields are not tracked by default. If you want to enable
 
 This functionality is based on the ``m2m_changed`` signal sent by the ``through`` model of the relationship.
 
+If a related object's ``__str__`` reads a foreign key, formatting the changed
+objects can issue a query for every row. Configure loading on the model whose
+objects appear in the list of changes. For example, when ``Product.__str__``
+reads ``self.label.text``, use the following registrations.
+
+.. code-block:: python
+
+    auditlog.register(Catalogue, m2m_fields={"products"})
+    auditlog.register(
+        Product,
+        m2m_fields={"tags"},
+        m2m_select_related=("label",),
+        m2m_only=("label__text",),
+    )
+
+Both ``catalogue.products.add(...)`` and ``tag.products.clear()`` load the
+product labels in the query for changed products. The loading options apply
+only to objects of the specified model in the same registry. They do not
+enable tracking on their own. Both options are optional and use Django's
+``select_related()`` and ``only()`` field paths. Include every field used by
+``__str__`` to avoid deferred reads. Loading fewer fields does not redact
+the strings written to the log.
+
 Note that when the user changes multiple many-to-many fields on the same object through the admin, both adding and removing some objects from each, this code will generate multiple log entries: each log entry will represent a single operation (add or delete) of a single field, e.g. if you both add and delete values from 2 fields on the same form in the same request, you'll get 4 log entries.
 
 .. versionadded:: 2.1.0

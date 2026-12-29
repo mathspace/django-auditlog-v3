@@ -1147,7 +1147,10 @@ class RegisterModelSettingsTest(TestCase):
 
         self.assertTrue(self.test_auditlog.contains(SimpleExcludeModel))
         self.assertTrue(self.test_auditlog.contains(ChoicesFieldModel))
-        self.assertEqual(len(self.test_auditlog.get_models()), 25)
+        self.assertCountEqual(
+            self.test_auditlog.get_models(),
+            apps.get_app_config("auditlog_tests").get_models(),
+        )
 
     def test_register_models_register_model_with_attrs(self):
         self.test_auditlog._register_models(

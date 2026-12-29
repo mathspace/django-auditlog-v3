@@ -82,6 +82,8 @@ class AuditlogModelRegistry:
         serialize_data: bool = False,
         serialize_kwargs: Optional[Dict[str, Any]] = None,
         serialize_auditlog_fields_only: bool = False,
+        m2m_select_related: Optional[Collection[str]] = None,
+        m2m_only: Optional[Collection[str]] = None,
     ):
         """
         Register a model with auditlog. Auditlog will then track mutations on this model's instances.
@@ -95,6 +97,8 @@ class AuditlogModelRegistry:
         :param serialize_data: Option to include a dictionary of the objects state in the auditlog.
         :param serialize_kwargs: Optional kwargs to pass to Django serializer
         :param serialize_auditlog_fields_only: Only fields being considered in changes will be serialized.
+        :param m2m_select_related: Relations to join when formatting this model in M2M changes.
+        :param m2m_only: Fields to load when formatting this model in M2M changes.
         """
 
         if include_fields is None:
@@ -130,6 +134,8 @@ class AuditlogModelRegistry:
                 "mapping_fields": mapping_fields,
                 "mask_fields": mask_fields,
                 "m2m_fields": m2m_fields,
+                "m2m_select_related": tuple(m2m_select_related or ()),
+                "m2m_only": tuple(m2m_only or ()),
                 "serialize_data": serialize_data,
                 "serialize_kwargs": serialize_kwargs,
                 "serialize_auditlog_fields_only": serialize_auditlog_fields_only,
@@ -192,6 +198,16 @@ class AuditlogModelRegistry:
             ),
         }
 
+    def _prepare_m2m_queryset(self, queryset):
+        # The objects rendered in the log can be on either side of the relation.
+        options = self._registry.get(queryset.model)
+        if options:
+            if options["m2m_select_related"]:
+                queryset = queryset.select_related(*options["m2m_select_related"])
+            if options["m2m_only"]:
+                queryset = queryset.only(*options["m2m_only"])
+        return queryset
+
     def _connect_signals(self, model):
         """
         Connect signals for the model.
@@ -209,7 +225,7 @@ class AuditlogModelRegistry:
             )
         if self._m2m:
             for field_name in self._registry[model]["m2m_fields"]:
-                receiver = make_log_m2m_changes(field_name)
+                receiver = make_log_m2m_changes(field_name, self._prepare_m2m_queryset)
                 self._m2m_signals[model][field_name] = receiver
                 field = getattr(model, field_name)
                 m2m_model = getattr(field, "through")

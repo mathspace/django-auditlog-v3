@@ -146,7 +146,7 @@ def _create_log_entry(
             raise error
 
 
-def make_log_m2m_changes(field_name):
+def make_log_m2m_changes(field_name, prepare_queryset=None):
     """Return a handler for m2m_changed with field_name enclosed."""
 
     @check_disable
@@ -156,15 +156,18 @@ def make_log_m2m_changes(field_name):
             return
 
         if action == "pre_clear":
-            # UPDATE: This is making the log for all existing rows in the M2M model,
-            # resulting to low performance. Instead we will,
-            # 1. Catch pre-clear signal
-            # 2. Record M2M associated rows before clearing
-            # See known issue: https://github.com/jazzband/django-auditlog/issues/539
-            # changed_queryset = kwargs["model"].objects.all()
-            changed_queryset = getattr(kwargs["instance"], field_name).all()
+            # On reverse clears the instance exposes the reverse accessor,
+            # while the audit entry still uses the registered field name.
+            accessor = field_name
+            if kwargs.get("reverse"):
+                field = kwargs["model"]._meta.get_field(field_name)
+                accessor = field.remote_field.get_accessor_name()
+            changed_queryset = getattr(kwargs["instance"], accessor).all()
         else:
             changed_queryset = kwargs["model"].objects.filter(pk__in=kwargs["pk_set"])
+
+        if prepare_queryset is not None:
+            changed_queryset = prepare_queryset(changed_queryset)
 
         if action in ["post_add"]:
             LogEntry.objects.log_m2m_changes(
